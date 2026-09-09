@@ -653,7 +653,7 @@
   Synced to every device through this artifact link. <button id="resetBtn">Reset all overrides</button></p>
 </footer>
 
-<script type="application/json" id="app-data">{"overrides": {"movie-it-was-just-an-accident": false, "movie-madonna-truth-or-dare": true}, "customItems": [], "deleted": []}</script>
+<script type="application/json" id="app-data">{"overrides": {"movie-it-was-just-an-accident": false, "movie-madonna-truth-or-dare": true}, "customItems": [{"y": null, "c": null, "t": "Furious (Show)", "d": "", "w": false, "g": null, "s": null, "p": true}], "deleted": []}</script>
 <script id="app-script">
 function appMain(){
 const ITEMS = [
@@ -881,6 +881,22 @@ function allItems(){
 }
 
 function slug(t){ return t.toLowerCase().replace(/[^a-z0-9]+/g,'-').replace(/(^-|-$)/g,''); }
+// Titles and descriptions are attacker-reachable (typed via "Add a title",
+// or fetched from TMDb's overview text) and get written into innerHTML.
+// Escape before every such use, not just the ones that look risky today.
+function escapeHtml(s){
+  return String(s ?? '').replace(/[&<>"']/g, c => ({
+    '&':'&amp;', '<':'&lt;', '>':'&gt;', '"':'&quot;', "'":'&#39;'
+  }[c]));
+}
+// A title or description containing the literal "</script" would close the
+// enclosing <script> tag early when the browser parses the HTML -- the
+// tokenizer looks for that raw byte sequence regardless of whether it's
+// "inside a JS string" to the JS engine. Break the sequence apart before
+// embedding any JSON blob inside a <script> tag.
+function scriptSafeJSON(obj){
+  return JSON.stringify(obj).replace(/<\//g, '<\\/');
+}
 function isWatched(item){
   const k = slug(item.y+'-'+item.t);
   return overrides.hasOwnProperty(k) ? overrides[k] : item.w;
@@ -1574,7 +1590,7 @@ const BODY_SHELL_SOURCE = `
 </footer>
 `;
 function buildHTML(){
-  const dataJSON = JSON.stringify({ overrides, customItems, deleted });
+  const dataJSON = scriptSafeJSON({ overrides, customItems, deleted });
   const appScriptSrc = appMain.toString() + '\nappMain();';
   return '<!doctype html>\n<html lang="en">\n<head>\n' + HEAD_SOURCE + '\n</head>\n<body>\n' + BODY_SHELL_SOURCE
     + '\n<script type="application/json" id="app-data">' + dataJSON + '<\/script>\n'
@@ -1649,21 +1665,22 @@ function cardHTML(item){
     ? `<span class="rt-score ${scoreClass(item.s)}">🍅 ${item.s}%</span>` : '';
   const key = slug(item.y+'-'+item.t);
   const searchUrl = `https://www.google.com/search?q=${encodeURIComponent(item.t)}`;
+  const title = escapeHtml(item.t);
   return `
   <div class="card ${w?'watched':''}" data-key="${key}">
-    <button class="del-btn" data-key="${key}" aria-label="Remove ${item.t}" title="Remove from watchlist">✕</button>
+    <button class="del-btn" data-key="${key}" aria-label="Remove ${title}" title="Remove from watchlist">✕</button>
     <div class="stub">
       <div class="stub-icon">${CAT_ICON[item.c]||'🎟️'}</div>
       <div class="stub-label">${item.y==='tv'?'TV':'FILM'}</div>
     </div>
     <div class="card-body">
       <div class="card-top">
-        <div class="card-title"><a href="${searchUrl}" target="_blank" rel="noopener" class="title-link">${item.t}</a></div>
+        <div class="card-title"><a href="${searchUrl}" target="_blank" rel="noopener" class="title-link">${title}</a></div>
         ${tag}
       </div>
-      <div class="card-desc">${item.d}</div>
+      <div class="card-desc">${escapeHtml(item.d)}</div>
       <div class="card-meta">
-        <span class="card-cat">${item.c}</span>
+        <span class="card-cat">${escapeHtml(item.c)}</span>
         <span style="display:flex; align-items:center; gap:6px;">
           ${score}
           <button class="watch-btn" data-key="${key}">${w?'✓ watched':'mark seen'}</button>
@@ -1677,16 +1694,17 @@ function cardHTML(item){
 function pendingCardHTML(item){
   const w = !!item.w;
   const searchUrl = `https://www.google.com/search?q=${encodeURIComponent(item.t)}`;
+  const title = escapeHtml(item.t);
   return `
   <div class="card pending ${w?'watched':''}">
-    <button class="del-btn" data-key="${itemKey(item)}" aria-label="Remove ${item.t}" title="Remove from watchlist">✕</button>
+    <button class="del-btn" data-key="${itemKey(item)}" aria-label="Remove ${title}" title="Remove from watchlist">✕</button>
     <div class="stub">
       <div class="stub-icon">⏳</div>
       <div class="stub-label">NEW</div>
     </div>
     <div class="card-body">
       <div class="card-top">
-        <div class="card-title"><a href="${searchUrl}" target="_blank" rel="noopener" class="title-link">${item.t}</a></div>
+        <div class="card-title"><a href="${searchUrl}" target="_blank" rel="noopener" class="title-link">${title}</a></div>
       </div>
       <div class="card-desc">Waiting on Claude to fill in genre, description, and Tomatometer.</div>
     </div>

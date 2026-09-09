@@ -45,9 +45,18 @@ def slug(item):
     return re.sub(r"(^-|-$)", "", re.sub(r"[^a-z0-9]+", "-", raw))
 
 
+def script_safe(json_text):
+    """A value containing the literal "</script" would close the enclosing
+    <script> tag early when the browser parses index.html -- the HTML
+    tokenizer looks for that raw byte sequence regardless of whether it's
+    "inside a JS string" to the JS engine. "\/" is a valid JSON/JS escape
+    for "/", so this doesn't change what the string decodes to."""
+    return json_text.replace("</", "<\\/")
+
+
 def format_item(item):
     fields = ", ".join(
-        f"{key}:{json.dumps(item.get(key), ensure_ascii=False)}" for key in FIELDS
+        f"{key}:{script_safe(json.dumps(item.get(key), ensure_ascii=False))}" for key in FIELDS
     )
     return f"{{{fields}}},"
 
@@ -120,9 +129,9 @@ def main():
     if not APP_DATA_RE.search(updated_src):
         print("Could not find the app-data script tag in index.html", file=sys.stderr)
         sys.exit(1)
-    replacement_json = json.dumps(new_app_data)
+    replacement_json = script_safe(json.dumps(new_app_data))
     updated_src = APP_DATA_RE.sub(
-        lambda m: m.group(1) + replacement_json.replace("\\", "\\\\") + m.group(3),
+        lambda m: m.group(1) + replacement_json + m.group(3),
         updated_src,
         count=1,
     )
